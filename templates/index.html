@@ -1,0 +1,307 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Linux Smart File Management Simulator</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div class="sidebar">
+    <h2>SMART FILE</h2>
+    <p class="side-subtitle">MANAGEMENT SYSTEM</p>
+
+    <a href="#dashboard">▦ Dashboard</a>
+    <a href="#scan">📁 File Scanner</a>
+    <a href="#duplicates">🔍 Duplicate Detector</a>
+    <a href="#categories">📂 Categories</a>
+    <a href="#storage">💾 Storage</a>
+    <a href="#records">📋 Simulator Records</a>
+
+    <div class="side-footer">C++17 · Linux · Flask</div>
+</div>
+
+<main class="main-content">
+    <header>
+        <div>
+            <h1>Dashboard Overview</h1>
+            <p>Linux-Based Duplicate File Detector & Smart File Management Simulator</p>
+        </div>
+        <span class="status">● SYSTEM ONLINE</span>
+    </header>
+
+    <section class="stats" id="dashboard">
+        <div class="stat-card">
+            <p>Scanned Files</p>
+            <h2 id="fileCount">0</h2>
+        </div>
+        <div class="stat-card">
+            <p>Total Size</p>
+            <h2 id="totalSize">0 B</h2>
+        </div>
+        <div class="stat-card">
+            <p>Duplicate Groups</p>
+            <h2 id="duplicateCount">0</h2>
+        </div>
+        <div class="stat-card">
+            <p>Saved Records</p>
+            <h2 id="recordCount">0</h2>
+        </div>
+    </section>
+
+    <section class="panel" id="scan">
+        <h2>📁 Scan Linux Directory</h2>
+        <p>Enter a directory path to scan files in read-only mode.</p>
+        <div class="input-row">
+            <input id="directory" value="demo_files" placeholder="Directory path">
+            <button onclick="scanFiles()">Scan Directory</button>
+        </div>
+        <div id="scanMessage" class="message"></div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>File Name</th>
+                        <th>Path</th>
+                        <th>Category</th>
+                        <th>Size (Bytes)</th>
+                    </tr>
+                </thead>
+                <tbody id="fileTable">
+                    <tr><td colspan="4">No scan performed yet.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel" id="duplicates">
+        <h2>🔍 Duplicate File Detector</h2>
+        <p>Find files with matching names and sizes.</p>
+        <button onclick="findDuplicates()">Detect Duplicates</button>
+        <div id="duplicateResults" class="results"></div>
+    </section>
+
+    <section class="panel" id="categories">
+        <h2>📂 File Categories</h2>
+        <button onclick="loadCategories()">View Categories</button>
+        <div id="categoryResults" class="results"></div>
+    </section>
+
+    <section class="panel" id="storage">
+        <h2>💾 Storage Summary</h2>
+        <button onclick="loadStorage()">Refresh Storage</button>
+        <div id="storageResults" class="results"></div>
+    </section>
+
+    <section class="panel" id="records">
+        <h2>📋 Simulator Records</h2>
+        <button onclick="loadRecords()">Refresh Records</button>
+
+        <div class="input-row">
+            <input id="recordName" placeholder="File name">
+            <input id="recordSize" type="number" min="0" placeholder="Size in bytes">
+            <button onclick="addRecord()">Add Record</button>
+        </div>
+
+        <div class="input-row">
+            <input id="searchName" placeholder="Enter file name to search">
+            <button onclick="searchRecord()">Search</button>
+            <button class="danger" onclick="deleteRecord()">Delete Record</button>
+        </div>
+
+        <div id="recordMessage" class="message"></div>
+        <div id="recordResults" class="results"></div>
+    </section>
+
+    <footer>
+        Linux Smart File Management Simulator | Academic Operating Systems Project
+    </footer>
+</main>
+
+<script>
+const directory = () =>
+    document.getElementById("directory").value.trim();
+
+async function api(url, data = null) {
+    const options = data
+        ? {method: "POST", headers: {"Content-Type": "application/json"},
+           body: JSON.stringify(data)}
+        : {};
+
+    const response = await fetch(url, options);
+    return await response.json();
+}
+
+function showMessage(id, message) {
+    document.getElementById(id).textContent = message;
+}
+
+function formatSize(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1048576) return (bytes / 1024).toFixed(2) + " KB";
+    return (bytes / 1048576).toFixed(2) + " MB";
+}
+
+function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;",
+        '"': "&quot;", "'": "&#39;"
+    })[char]);
+}
+
+async function scanFiles() {
+    showMessage("scanMessage", "Scanning...");
+    try {
+        const data = await api("/api/scan", {directory: directory()});
+        if (data.error) throw new Error(data.error);
+
+        document.getElementById("fileCount").textContent = data.count;
+        document.getElementById("totalSize").textContent =
+            formatSize(data.total_size);
+
+        document.getElementById("fileTable").innerHTML =
+            data.files.map(file => `
+                <tr>
+                    <td>${escapeHTML(file.name)}</td>
+                    <td>${escapeHTML(file.path)}</td>
+                    <td>${escapeHTML(file.category)}</td>
+                    <td>${file.size}</td>
+                </tr>
+            `).join("") || '<tr><td colspan="4">No files found.</td></tr>';
+
+        showMessage("scanMessage", "Scan completed successfully.");
+    } catch (error) {
+        showMessage("scanMessage", error.message);
+    }
+}
+
+async function findDuplicates() {
+    try {
+        const data = await api("/api/duplicates", {directory: directory()});
+        if (data.error) throw new Error(data.error);
+
+        document.getElementById("duplicateCount").textContent =
+            data.duplicates.length;
+
+        document.getElementById("duplicateResults").innerHTML =
+            data.duplicates.map(item => `
+                <div class="result-item">
+                    <strong>${escapeHTML(item.file1.name)}</strong>
+                    <p>${escapeHTML(item.file1.path)}</p>
+                    <p>${escapeHTML(item.file2.path)}</p>
+                    <small>Matching size: ${item.file1.size} bytes</small>
+                </div>
+            `).join("") || "<p>No duplicates found.</p>";
+    } catch (error) {
+        document.getElementById("duplicateResults").textContent = error.message;
+    }
+}
+
+async function loadCategories() {
+    try {
+        const data = await api("/api/categories", {directory: directory()});
+        if (data.error) throw new Error(data.error);
+
+        document.getElementById("categoryResults").innerHTML =
+            Object.entries(data.categories).map(([name, count]) =>
+                `<div class="result-item">${escapeHTML(name)}: ${count} files</div>`
+            ).join("") || "<p>No categories found.</p>";
+    } catch (error) {
+        document.getElementById("categoryResults").textContent = error.message;
+    }
+}
+
+async function loadStorage() {
+    try {
+        const data = await api("/api/storage");
+        if (data.error) throw new Error(data.error);
+
+        document.getElementById("storageResults").innerHTML =
+            `<div class="result-item">
+                <p>Total record size: ${formatSize(data.total_size)}</p>
+                <p>Capacity: ${formatSize(data.capacity)}</p>
+                <p>Used: ${data.used_percent}%</p>
+                <p>Available: ${formatSize(data.available)}</p>
+            </div>`;
+    } catch (error) {
+        document.getElementById("storageResults").textContent = error.message;
+    }
+}
+
+async function loadRecords() {
+    try {
+        const data = await api("/api/records");
+        if (data.error) throw new Error(data.error);
+
+        document.getElementById("recordCount").textContent =
+            data.records.length;
+
+        document.getElementById("recordResults").innerHTML =
+            data.records.map(record => `
+                <div class="result-item">
+                    <strong>${escapeHTML(record.name)}</strong>
+                    <p>${escapeHTML(record.category)} · ${record.size} bytes</p>
+                </div>
+            `).join("") || "<p>No saved records.</p>";
+    } catch (error) {
+        showMessage("recordMessage", error.message);
+    }
+}
+
+async function addRecord() {
+    const name = document.getElementById("recordName").value.trim();
+    const size = document.getElementById("recordSize").value;
+
+    try {
+        const data = await api("/api/add", {name, size});
+        if (data.error) throw new Error(data.error);
+
+        showMessage("recordMessage", JSON.stringify(data));
+        await loadRecords();
+    } catch (error) {
+        showMessage("recordMessage", error.message);
+    }
+}
+
+async function searchRecord() {
+    const name = document.getElementById("searchName").value.trim();
+
+    try {
+        const data = await api("/api/search", {name});
+        document.getElementById("recordResults").textContent =
+            JSON.stringify(data, null, 2);
+    } catch (error) {
+        showMessage("recordMessage", error.message);
+    }
+}
+
+async function deleteRecord() {
+    const name = document.getElementById("searchName").value.trim();
+    if (!name) {
+        showMessage("recordMessage", "Enter a record name first.");
+        return;
+    }
+
+    if (!confirm("Delete this simulator record? Real Linux files will not be deleted.")) {
+        return;
+    }
+
+    try {
+        const data = await api("/api/delete", {name});
+        if (data.error) throw new Error(data.error);
+
+        showMessage("recordMessage", JSON.stringify(data));
+        await loadRecords();
+    } catch (error) {
+        showMessage("recordMessage", error.message);
+    }
+}
+
+loadRecords();
+loadStorage();
+</script>
+
+</body>
+</html>
